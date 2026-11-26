@@ -25,16 +25,24 @@ A kawaii kanban board (To do, Doing, Done) that runs on iPhone, Mac and the web 
 ## How it works
 
 ```mermaid
-flowchart LR
-  subgraph clients["One app, three ways to run it"]
-    W["Web app<br/>GitHub Pages + service worker"]
-    I["iPhone app<br/>Capacitor shell"]
-    M["Mac app<br/>Tauri shell"]
-  end
-  DB[("Supabase<br/>Postgres + row-level security<br/>+ realtime")]
-  W & I & M <-->|"sign-in, sync, live updates"| DB
-  I & M -.->|"download newer app version"| W
+flowchart TB
+  W["Website"]
+  I["iPhone app"]
+  M["Mac app"]
+  DB["Supabase database"]
+  W -- "sync" --> DB
+  I -- "sync" --> DB
+  M -- "sync" --> DB
 ```
+
+| Part | What it is |
+| --- | --- |
+| Website | GitHub Pages, with a service worker so it works offline |
+| iPhone app | A Capacitor shell around the same page |
+| Mac app | A Tauri shell around the same page |
+| Supabase database | Postgres with row-level security and Realtime |
+
+The iPhone and Mac apps also download newer versions of the app from the website.
 
 - **One codebase.** The app is a single `index.html` (HTML, CSS and vanilla JavaScript, no framework or build step). The iPhone and Mac apps are thin native shells that bundle a copy of it.
 - **Data model.** Cards, labels and settings are JSON documents in one Postgres table, `docs (user_id, coll, id, data jsonb)`, under the `kb_cards`, `kb_labels` and `kb_settings` collections. The same table and account serve my [My Budget](https://github.com/hamza-1224/my-budget) app; each app reads only its own collections.
