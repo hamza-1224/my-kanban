@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.hamza1224.mykanban",
+  "appName": "Kanban",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": true,
+    "limitsNavigationsToAppBoundDomains": false,
+    "preferredContentMode": "mobile"
+  }
+}

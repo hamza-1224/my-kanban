@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>/* iPhone/iPad: no zoom when a box is tapped; pinch still works. */(function(){var u=navigator.userAgent;if(/iP(hone|ad|od)/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)){var m=document.querySelector('meta[name=viewport]');m.setAttribute("content",m.getAttribute("content")+",maximum-scale=1")}})();</script>
+<title>Kanban</title>
+<meta name="description" content="A kawaii kanban board: To do, Doing, Done, synced between iPhone and Mac.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kanban">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preload" href="fonts/fredoka.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+@font-face{font-family:"Fredoka";src:url("fonts/fredoka.ttf") format("truetype");font-weight:300 700;font-stretch:75% 125%;font-display:swap}
+/* Dark AMOLED kawaii theme, carried over from the Android app (single theme by design). */
+:root{
+  color-scheme:dark;
+  --bg:#000000;--surface:#0F0D11;--surface-2:#1A171D;--outline:#3B3540;--outline-2:#26222A;
+  --ink:#FFFFFF;--muted:#CFC7BD;--faint:#8E8790;
+  --mint:#86E7BF;--mint-c:#1E5B49;--rose:#FFB4C4;--rose-c:#82354A;--sky:#B6D0FF;--sky-c:#28518C;
+  --lemon:#FFD988;--lemon-c:#6B4E0E;--lilac:#D4BBFF;--coral:#FFB39E;--error:#FFB4AB;--glow:#FF8472;
+  --rose-b:#E95778;--sky-b:#4288E8;--mint-b:#18A978;--lemon-b:#F6BE4B;--coral-b:#FF815F;
+  --font:"Fredoka",ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r-card:22px;--r-col:24px;
+  padding-top:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*,*::before,*::after{touch-action:manipulation}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);font-weight:500;font-size:15px;-webkit-font-smoothing:antialiased}
+body{overflow:hidden;overscroll-behavior:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+
+/* soft animated backdrop */
+.backdrop{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bean{position:absolute;border-radius:58% 42% 55% 45%/50% 60% 40% 50%;filter:blur(2px);animation:drift 14s ease-in-out infinite alternate}
+.bean.b1{width:64vw;height:56vw;left:-14vw;top:4vh;background:rgba(233,87,120,.10)}
+.bean.b2{width:52vw;height:46vw;right:-12vw;top:22vh;background:rgba(66,136,232,.09);animation-direction:alternate-reverse}
+.bean.b3{width:60vw;height:52vw;right:-14vw;bottom:2vh;background:rgba(24,169,120,.09)}
+.bean.b4{width:44vw;height:40vw;left:-12vw;bottom:14vh;background:rgba(246,190,75,.07);animation-direction:alternate-reverse}
+.spark{position:absolute;width:14px;height:14px;opacity:.35}
+@keyframes drift{from{transform:translateX(-20px)}to{transform:translateX(20px)}}
+@media (prefers-reduced-motion:reduce){.bean{animation:none}}
+
+/* layout: header, labels, three columns filling the screen */
+.app{position:relative;z-index:1;display:flex;flex-direction:column;height:100dvh;height:100vh;height:100dvh;padding:0 max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));max-width:1180px;margin:0 auto}
+.topbar{display:flex;align-items:center;gap:10px;padding:10px 4px 6px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;letter-spacing:.3px;border:0;background:none;padding:0}
+.mascot{width:38px;height:38px;flex:none}
+.mascot .body{animation:bounce 1.3s ease-in-out infinite alternate}
+.mascot .blush{animation:blush .95s ease-in-out infinite alternate}
+.mascot.spin .body{animation:spin .9s linear infinite;transform-origin:20px 20px}
+@keyframes bounce{from{transform:translateY(0)}to{transform:translateY(1.5px)}}
+@keyframes blush{from{opacity:.55}to{opacity:.95}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.topbar .grow{flex:1}
+.iconbtn{width:40px;height:40px;border-radius:14px;border:0;background:transparent;color:var(--ink);display:grid;place-items:center;padding:0}
+.iconbtn:active{background:var(--surface-2)}
+.sync-dot{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+
+.labels{flex:none;display:flex;align-items:center;gap:10px;margin:6px 0 8px;padding:8px 8px 8px 14px;border-radius:24px;background:rgba(15,13,17,.85);overflow-x:auto;scrollbar-width:none}
+.labels::-webkit-scrollbar{display:none}
+.labels .lt{font-size:14px;font-weight:700;letter-spacing:.4px;color:var(--muted);flex:none}
+.ldot{width:26px;height:26px;border-radius:50%;flex:none;border:0;padding:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ldot.dim{opacity:.25}
+.labels .grow{flex:1}
+
+.board{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.col{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-col);background:rgba(15,13,17,.78);padding:4px 0 0;transition:background .15s,box-shadow .15s}
+.col.hover{background:rgba(26,23,29,.95);box-shadow:0 6px 24px rgba(0,0,0,.6),inset 0 0 0 1.5px var(--outline)}
+.col-h{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 6px;flex:none}
+.col-h h2{margin:0;font-size:22px;font-weight:700;letter-spacing:.3px}
+.col-h .n{font-size:14px;font-weight:700;color:var(--muted)}
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:10px 12px 14px;scrollbar-width:thin;border-radius:0 0 var(--r-col) var(--r-col)}
+.col[data-col=done] .list{padding-bottom:84px}
+@media (min-width:900px){.col[data-col=done] .list{padding-bottom:14px}}
+.empty{flex:1;display:grid;place-items:center;color:var(--muted);font-size:14px;padding:16px;min-height:60px}
+@media (min-width:900px){.board{flex-direction:row}.col{min-width:0}}
+
+/* cards */
+.card{--lc:#039BE5;position:relative;display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:var(--surface-2);border:1px solid color-mix(in srgb,var(--lc) 40%,transparent);border-radius:var(--r-card);padding:14px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .2s cubic-bezier(.3,1.6,.5,1),box-shadow .2s,border-color .2s;flex:none}
+.card .dot{width:10px;height:10px;border-radius:50%;background:var(--lc);margin-top:6px;flex:none}
+.card .body{flex:1;min-width:0}
+.card .t-row{display:flex;align-items:center;gap:8px}
+.card .title{flex:1;min-width:0;font-size:16px;font-weight:600;letter-spacing:.2px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.card .when{display:flex;align-items:center;gap:3px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.3px;white-space:nowrap;flex:none}
+.card .when svg{color:var(--lc)}
+.card .cl{margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.card .ci{display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;min-width:0}
+.card .ci span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.card .ci.done span{color:var(--muted);text-decoration:line-through}
+.card .ci svg{flex:none;color:var(--muted)}
+.card .ci.done svg{color:var(--lc)}
+.card .more{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.3px}
+.card.is-done{border-color:color-mix(in srgb,var(--lc) 20%,transparent)}
+.card.is-done .title{color:var(--muted);text-decoration:line-through}
+.card.active{border-color:color-mix(in srgb,var(--lc) 95%,transparent);background:color-mix(in srgb,var(--surface-2) 90%,var(--lc));box-shadow:0 4px 14px color-mix(in srgb,var(--lc) 45%,transparent)}
+.card.overdue{--g:var(--glow);border-color:color-mix(in srgb,var(--glow) 95%,transparent);background:color-mix(in srgb,var(--surface-2) 90%,var(--glow));box-shadow:0 4px 14px color-mix(in srgb,var(--glow) 45%,transparent)}
+.card.overdue .when{color:var(--glow)}
+.card.lift{opacity:.25}
+.card.celebrate{animation:pop .9s cubic-bezier(.3,1.8,.5,1)}
+.card.drop-target{transform:scale(1.03);border-color:var(--ink)}
+@keyframes pop{0%{transform:scale(1)}30%{transform:scale(1.08)}100%{transform:scale(1)}}
+.labels-dragging .card{transform:scale(1.03)}
+.ghost{position:fixed;z-index:80;pointer-events:none;transform:rotate(2.5deg) scale(1.03);opacity:.97;box-shadow:0 18px 40px rgba(0,0,0,.7)}
+.ghost.ldot{transform:scale(1.4);box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.placeholder{height:6px;border-radius:3px;background:var(--mint);opacity:.8;flex:none;margin:-3px 8px}
+body.dragging,body.dragging *{cursor:grabbing!important}
+
+/* floating add button */
+.fab{position:fixed;z-index:30;right:max(18px,calc(env(safe-area-inset-right,0px) + 14px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:20px;border:0;background:var(--mint);color:#000;display:grid;place-items:center;box-shadow:0 10px 28px rgba(134,231,191,.25),0 6px 16px rgba(0,0,0,.6);transition:transform .25s cubic-bezier(.3,1.8,.5,1)}
+.fab:active{transform:scale(.92) rotate(25deg)}
+@media (min-width:1180px){.fab{right:calc(50vw - 590px + 18px)}}
+
+/* sheets and dialogs */
+.scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+.scrim.center{align-items:center;padding:20px}
+@keyframes fade{from{opacity:0}}
+.sheet{width:100%;max-width:560px;max-height:92%;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-radius:28px 28px 0 0;padding:8px max(20px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));animation:up .22s cubic-bezier(.2,.9,.3,1)}
+.dialog{width:100%;max-width:400px;max-height:90%;overflow-y:auto;background:var(--surface);border-radius:28px;padding:22px;animation:pop2 .2s cubic-bezier(.2,1.4,.4,1)}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@keyframes pop2{from{transform:scale(.94);opacity:0}}
+@media (min-width:700px){.scrim:not(.center){align-items:center;padding:20px}.sheet{border-radius:28px;padding-bottom:22px}}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--outline);margin:4px auto 10px}
+.sh-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;position:sticky;top:-8px;background:var(--surface);z-index:2;padding:6px 0}
+.sh-h h3{margin:0;flex:1;font-size:28px;font-weight:700;letter-spacing:.4px;line-height:34px}
+.dialog h3{margin:0 0 14px;font-size:22px;font-weight:700;letter-spacing:.3px;overflow-wrap:anywhere}
+.lbl{display:block;font-size:14px;font-weight:700;letter-spacing:.4px;color:var(--muted);margin:16px 0 8px}
+.field{width:100%;border:1px solid var(--outline);background:var(--surface-2);border-radius:16px;padding:13px 14px;font-size:16px;outline:none;font-weight:500}
+.field:focus{border-color:var(--mint)}
+.field::placeholder{color:var(--faint)}
+.hint{font-size:13px;color:var(--muted);margin:6px 2px 0;line-height:18px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--outline);background:var(--surface-2);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600}
+.chip.on{background:var(--mint-c);border-color:var(--mint);color:var(--ink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.swatches{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;position:relative}
+.sw.sel{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--ink)}
+.sw.none::after{content:"";position:absolute;left:4px;right:4px;top:50%;height:2px;background:var(--surface);transform:rotate(-45deg)}
+.check-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.cbox{width:26px;height:26px;border-radius:8px;border:2px solid var(--outline);background:transparent;display:grid;place-items:center;flex:none;padding:0}
+.cbox.on{background:var(--mint);border-color:var(--mint);color:#000}
+.inline{flex:1;min-width:0;border:0;border-bottom:1px solid var(--outline-2);background:transparent;padding:8px 2px;font-size:16px;outline:none}
+.inline:focus{border-bottom-color:var(--mint)}
+.inline.done{color:var(--muted);text-decoration:line-through}
+.x{width:34px;height:34px;border:0;border-radius:12px;background:transparent;color:var(--muted);display:grid;place-items:center;flex:none;padding:0}
+.x:active{background:var(--surface-2)}
+.row{display:flex;gap:8px;align-items:center}
+.btn{border:0;border-radius:18px;padding:14px 18px;font-size:16px;font-weight:700;letter-spacing:.4px;background:var(--mint);color:#000;width:100%}
+.btn:disabled{opacity:.4}
+.btn.soft{background:var(--surface-2);color:var(--ink)}
+.btn.danger{background:var(--rose-c);color:var(--ink)}
+.btns{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.tbtn{border:0;background:none;color:var(--mint);font-weight:700;font-size:15px;padding:10px 6px}
+.tbtn.muted{color:var(--muted)}
+.tbtn.rose{color:var(--rose)}
+.dlg-foot{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.when-box{display:flex;gap:8px;align-items:center}
+.when-box input{flex:1;min-width:0}
+.parsed{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--mint);font-weight:600}
+.lab-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.lab-row .field{padding:10px 12px}
+.toast{position:fixed;z-index:90;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--surface-2);border:1px solid var(--outline);color:var(--ink);border-radius:18px;padding:12px 16px;font-size:14px;font-weight:600;max-width:min(92vw,440px);box-shadow:0 10px 30px rgba(0,0,0,.6);animation:up .2s}
+.notice{flex:none;margin:2px 0 6px;padding:8px 14px;border-radius:16px;background:var(--lemon-c);color:var(--ink);font-size:13px}
+.upd{position:fixed;z-index:95;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);border:0;border-radius:999px;padding:10px 18px;background:var(--mint);color:#000;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--outline-2)}
+.set-row:last-child{border-bottom:0}
+.set-row .k{font-weight:600}
+.set-row .v{color:var(--muted);font-size:14px;text-align:right;overflow-wrap:anywhere}
+.switch{width:50px;height:30px;border-radius:999px;border:0;background:var(--outline);position:relative;flex:none;padding:0;transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--ink);transition:transform .2s}
+.switch.on{background:var(--mint-b)}
+.switch.on::after{transform:translateX(20px)}
+
+/* sign in */
+.auth{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-right,0px)) 24px max(20px,env(safe-area-inset-left,0px));overflow-y:auto}
+.auth-card{width:100%;max-width:400px;background:rgba(15,13,17,.92);border:1px solid var(--outline-2);border-radius:28px;padding:26px}
+.auth-card .brand{margin-bottom:6px}
+.auth-card h1{margin:12px 0 4px;font-size:26px;font-weight:700}
+.auth-card .err{color:var(--error);font-size:14px;min-height:20px;margin:10px 2px 0}
+.signed-out .app,.signed-out .fab{display:none}
+@media (hover:none) and (pointer:coarse){.field,.inline{font-size:16px}}
+</style>
+</head>
+<body class="signed-out">
+<div class="backdrop" aria-hidden="true">
+  <div class="bean b1"></div><div class="bean b2"></div><div class="bean b3"></div><div class="bean b4"></div>
+</div>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="brand" id="brand" type="button" aria-label="Kanban. Tap to sync now"><svg class="mascot" id="mascot" viewBox="0 0 40 40" aria-hidden="true"></svg>Kanban</button>
+    <div class="grow"></div>
+    <span class="sync-dot" id="syncDot" role="status"></span>
+    <button class="iconbtn" id="openSettings" type="button" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+  <div class="notice" id="notice" hidden></div>
+  <div class="labels" id="labels" aria-label="Labels: hold one and drag it onto a card"></div>
+  <main class="board" id="board"></main>
+</div>
+<button class="fab" id="fab" type="button" aria-label="New card"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+<section class="auth" id="authView" hidden></section>
+<div id="sheetRoot"></div>
+<div id="toastRoot"></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script>
+"use strict";
+/* ---------- basics ---------- */
+const APP_VERSION="1.0.0";
+const REMOTE="https://hamza-1224.github.io/my-kanban/";
+const NATIVE=location.protocol==="capacitor:"||location.protocol==="tauri:"||!!window.MB_NATIVE_TEST;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+function rid(){const a="abcdefghijklmnopqrstuvwxyz0123456789",r=crypto.getRandomValues(new Uint8Array(20));let s="";for(const x of r)s+=a[x%36];return s}
+const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const pad=n=>String(n).padStart(2,"0");
+function fmtWhen(ms){const d=new Date(ms);return DOW[d.getDay()]+" "+d.getDate()+" "+MON[d.getMonth()]+" · "+pad(d.getHours())+":"+pad(d.getMinutes())}
+function fmtTime(ms){const d=new Date(ms);return pad(d.getHours())+":"+pad(d.getMinutes())}
+function toLocalInput(ms){const d=new Date(ms);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes())}
+function startOfDay(ms){const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime()}
+function dayKey(ms){const d=new Date(ms);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+const isNetErr=e=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String((e&&(e.message||e.details))||e||""));
+
+/* Google Calendar's event colours, used for labels as in the Android app. */
+const PALETTE=["#7986CB","#33B679","#8E24AA","#E67C73","#F6BF26","#F4511E","#039BE5","#616161","#3F51B5","#0B8043","#D50000"];
+const DEFAULT_COLOR="#039BE5";
+const DEFAULT_LABELS=[["calm","Calm","#33B679"],["heart","Heart","#E67C73"],["focus","Focus","#3F51B5"],["hustle","Hustle","#F6BF26"],["dream","Dream","#8E24AA"],["urgent","Urgent","#D50000"]];
+/* Labels render a little lighter and softer than the exact colour (34% toward white). */
+function matte(hex){const h=/^#?([0-9a-f]{6})$/i.exec(hex||"");if(!h)return matte(DEFAULT_COLOR);const n=parseInt(h[1],16),m=v=>Math.round(v+(255-v)*.34);return"rgb("+m(n>>16&255)+","+m(n>>8&255)+","+m(n&255)+")"}
+
+/* ---------- natural dates in titles ("lunch tomorrow 15:00") ---------- */
+const NDP=(()=>{
+  const WD={monday:1,mon:1,tuesday:2,tues:2,tue:2,wednesday:3,wed:3,thursday:4,thurs:4,thu:4,friday:5,fri:5,saturday:6,sat:6,sunday:0,sun:0};
+  const MO={january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sep:9,sept:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+  const wd=Object.keys(WD).join("|"),mo=Object.keys(MO).join("|");
+  const TIME=/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b|\b(?:at\s+)?(\d{1,2}):(\d{2})\b/i;
+  const IN=/\bin\s+(\d{1,3})\s+(days?|weeks?|hours?|min(?:ute)?s?)\b/i;
+  const NEXT=new RegExp("\\bnext\\s+("+wd+")\\b","i"),WDAY=new RegExp("\\b("+wd+")\\b","i");
+  const TODAY=/\b(today|tonight)\b/i,TOM=/\b(tomorrow|tmrw|tmr)\b/i;
+  const DM=new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+("+mo+")\\b(?:,?\\s*(\\d{4}))?","i");
+  const MD=new RegExp("\\b("+mo+")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s*(\\d{4}))?","i");
+  const NUM=/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/;
+  const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+  function resolve(dd,mm,ys,today){
+    if(!(mm>=1&&mm<=12)||!(dd>=1&&dd<=31))return null;
+    const mk=y=>{const x=new Date(y,mm-1,dd);return x.getMonth()===mm-1?x:null};
+    if(ys){let y=+ys;if(y<100)y+=2000;return mk(y)}
+    let x=mk(today.getFullYear());if(x&&x<today)x=mk(today.getFullYear()+1);return x;
+  }
+  function nextDow(today,dow,orSame){let n=(dow-today.getDay()+7)%7;if(n===0&&!orSame)n=7;return addDays(today,n)}
+  return function parse(title,nowMs){
+    if(!title||!title.trim())return null;
+    const now=new Date(nowMs||Date.now()),today=day0(now),ranges=[];
+    let date=null,time=null,evening=false,m;
+    if((m=TIME.exec(title))){
+      let h,mi;
+      if(m[1]!==undefined){h=(+m[1])%12;if(/pm/i.test(m[3]))h+=12;mi=m[2]?+m[2]:0}else{h=+m[4];mi=+m[5]}
+      if(h>=0&&h<=23&&mi>=0&&mi<=59){time=[h,mi];ranges.push([m.index,m.index+m[0].length])}
+    }
+    if((m=IN.exec(title))){
+      const n=+m[1],u=m[2].toLowerCase();
+      if(u.startsWith("day"))date=addDays(today,n);
+      else if(u.startsWith("week"))date=addDays(today,7*n);
+      else{const t=new Date(now.getTime()+(u.startsWith("hour")?n*36e5:n*6e4));date=day0(t);time=[t.getHours(),t.getMinutes()]}
+      ranges.push([m.index,m.index+m[0].length]);
+    }
+    if(!date&&(m=DM.exec(title))){const r=resolve(+m[1],MO[m[2].toLowerCase()],m[3],today);if(r){date=r;ranges.push([m.index,m.index+m[0].length])}}
+    if(!date&&(m=MD.exec(title))){const r=resolve(+m[2],MO[m[1].toLowerCase()],m[3],today);if(r){date=r;ranges.push([m.index,m.index+m[0].length])}}
+    if(!date&&(m=NUM.exec(title))){const r=resolve(+m[1],+m[2],m[3],today);if(r){date=r;ranges.push([m.index,m.index+m[0].length])}}
+    if(!date&&(m=NEXT.exec(title))){date=nextDow(today,WD[m[1].toLowerCase()],false);ranges.push([m.index,m.index+m[0].length])}
+    if(!date&&(m=TOM.exec(title))){date=addDays(today,1);ranges.push([m.index,m.index+m[0].length])}
+    if(!date&&(m=TODAY.exec(title))){date=today;if(/tonight/i.test(m[0]))evening=true;ranges.push([m.index,m.index+m[0].length])}
+    if(!date&&(m=WDAY.exec(title))){date=nextDow(today,WD[m[1].toLowerCase()],true);ranges.push([m.index,m.index+m[0].length])}
+    if(!date&&!time)return null;
+    const tm=time||(evening?[19,0]:[9,0]);
+    let d=date||today,start=new Date(d.getFullYear(),d.getMonth(),d.getDate(),tm[0],tm[1]);
+    if(!date&&start<now){d=addDays(today,1);start=new Date(d.getFullYear(),d.getMonth(),d.getDate(),tm[0],tm[1])}
+    let out=title;ranges.sort((a,b)=>b[0]-a[0]).forEach(([a,b])=>{out=out.slice(0,a)+out.slice(b)});
+    return{start:start.getTime(),cleaned:out.replace(/\s{2,}/g," ").trim()};
+  };
+})();
+
+/* ---------- card rules (same as the Android app) ---------- */
+const COLS=["todo","doing","done"],COL_NAME={todo:"To do",doing:"Doing",done:"Done"};
+const durMs=c=>Math.max(c.dur||60,1)*6e4;
+const endOf=c=>c.start==null?null:c.start+durMs(c);
+function effCol(c,now){if(c.col==="done")return"done";if(c.start==null)return c.col||"todo";const e=endOf(c);return now<c.start?"todo":now<e?"doing":"todo"}
+const isActive=(c,now)=>c.start!=null&&c.col!=="done"&&now>=c.start&&now<endOf(c);
+const isOverdue=(c,now)=>c.start!=null&&c.col!=="done"&&now>=endOf(c);
+const bucket=(c,now)=>isOverdue(c,now)?0:isActive(c,now)?1:2;
+function columns(cards,now){
+  const out={todo:[],doing:[],done:[]};
+  cards.forEach(c=>out[effCol(c,now)].push(c));
+  const byTime=(a,b)=>(a.start??Infinity)-(b.start??Infinity)||(a.pos||0)-(b.pos||0);
+  out.todo.sort((a,b)=>bucket(a,now)-bucket(b,now)||byTime(a,b));
+  out.doing.sort(byTime);out.done.sort(byTime);
+  return out;
+}
+function nextTick(cards,now){
+  let next=Infinity;
+  cards.forEach(c=>{if(c.col==="done"||c.start==null)return;[c.start,endOf(c),c.remind||Infinity].forEach(t=>{if(t>now&&t<next)next=t})});
+  return Math.min(Math.max(next-now,1000),60000);
+}
+
+/* ---------- state ---------- */
+const S={sb:null,user:null,db:null,cards:[],labels:[],settings:null,loaded:false,now:Date.now(),drag:null,celebrate:null,toastT:0,editing:null,
+  notify:LS.get("kb.notify")===true,announced:new Set(LS.get("kb.announced")||[])};
+const KB=["kb_cards","kb_labels","kb_settings"];
+
+/* ---------- sync with Supabase (shares the docs table with My Budget, under kb_ collections) ---------- */
+function deepMerge(a,b){const o=Object.assign({},a);Object.keys(b).forEach(k=>{const v=b[k];if(v&&typeof v==="object"&&!Array.isArray(v)&&o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k]))o[k]=deepMerge(o[k],v);else o[k]=v});return o}
+function makeStore(sb,uid){
+  const KEY="kb.cache."+uid,OUT="kb.outbox."+uid;
+  let data=LS.get(KEY)||{},outbox=LS.get(OUT)||[],live=false,flushing=null;
+  const subs=new Set();
+  const persist=()=>LS.set(KEY,data),saveOut=()=>LS.set(OUT,outbox);
+  const emit=()=>subs.forEach(f=>{try{f()}catch(e){console.error(e)}});
+  const put=(c,id,d)=>{data[c]=data[c]||{};if(d===null)delete data[c][id];else data[c][id]=d};
+  const pending=(c,id)=>outbox.some(o=>o.coll===c&&o.id===id);
+  async function pull(){
+    const {data:rows,error}=await sb.from("docs").select("coll,id,data").in("coll",KB);
+    if(error)throw error;
+    const fresh={};rows.forEach(r=>{(fresh[r.coll]=fresh[r.coll]||{})[r.id]=r.data});
+    outbox.forEach(o=>{fresh[o.coll]=fresh[o.coll]||{};if(o.op==="del")delete fresh[o.coll][o.id];else fresh[o.coll][o.id]=o.data});
+    data=fresh;live=true;persist();emit();
+  }
+  function flush(){
+    if(flushing)return flushing;
+    if(!outbox.length){syncNote();return Promise.resolve()}
+    flushing=run().finally(()=>{flushing=null;syncNote()});
+    return flushing;
+  }
+  async function run(){
+    await null;
+    while(outbox.length){
+      const o=outbox[0];let r;
+      try{r=o.op==="del"?await sb.from("docs").delete().match({user_id:uid,coll:o.coll,id:o.id})
+        :await sb.from("docs").upsert({user_id:uid,coll:o.coll,id:o.id,data:o.data,updated_at:new Date().toISOString()},{onConflict:"user_id,coll,id"})}
+      catch(e){r={error:e}}
+      if(r.error){if(isNetErr(r.error))return;outbox.shift();saveOut();throw r.error}
+      if(outbox[0]===o){outbox.shift();saveOut()}
+    }
+  }
+  function write(o){
+    put(o.coll,o.id,o.op==="del"?null:o.data);persist();
+    outbox=outbox.filter(x=>!(x.coll===o.coll&&x.id===o.id));outbox.push(o);saveOut();emit();
+    flush().catch(e=>{toast("Couldn't save: "+(e.message||e));pull().catch(()=>{})});
+  }
+  const onRow=r=>{if(!r||!KB.includes(r.coll)||pending(r.coll,r.id))return;put(r.coll,r.id,r.data);persist();emit()};
+  sb.channel("kb-"+uid)
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"docs",filter:"user_id=eq."+uid},p=>onRow(p.new))
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"docs",filter:"user_id=eq."+uid},p=>onRow(p.new))
+    .on("postgres_changes",{event:"DELETE",schema:"public",table:"docs"},p=>{const o=p.old||{};if(o.user_id===uid&&KB.includes(o.coll)&&!pending(o.coll,o.id)){put(o.coll,o.id,null);persist();emit()}})
+    .subscribe();
+  return{
+    all:c=>Object.entries(data[c]||{}).map(([id,d])=>Object.assign({id},d)),
+    get:(c,id)=>(data[c]||{})[id],
+    set:(c,id,d)=>write({op:"set",coll:c,id,data:JSON.parse(JSON.stringify(d))}),
+    del:(c,id)=>write({op:"del",coll:c,id}),
+    subscribe:f=>{subs.add(f);setTimeout(f,0);return()=>subs.delete(f)},
+    pull,flush,isLive:()=>live,hasCache:()=>KB.some(c=>data[c]&&Object.keys(data[c]).length),pendingCount:()=>outbox.length,
+    clear(){LS.del(KEY);LS.del(OUT)}};
+}
+function syncNote(){
+  if(!S.db)return;
+  if(S.demo){notice("Demo board with sample data. It stays in this browser and never reaches the database.");return}
+  const n=S.db.pendingCount();
+  if(!navigator.onLine)notice("You're offline. Changes are saved here and sync when you're back online."+(n?" ("+n+" waiting)":""));
+  else notice("");
+}
+function notice(msg){const n=$("#notice");n.textContent=msg||"";n.hidden=!msg}
+
+/* ---------- demo: the same store interface, kept in this browser only ---------- */
+function makeLocalStore(KEY,seed){
+  let data=LS.get(KEY);if(!data){data=seed();LS.set(KEY,data)}
+  const subs=new Set(),emit=()=>subs.forEach(f=>{try{f()}catch(e){console.error(e)}});
+  const put=(c,id,d)=>{data[c]=data[c]||{};if(d===null)delete data[c][id];else data[c][id]=d;LS.set(KEY,data);emit()};
+  return{
+    all:c=>Object.entries(data[c]||{}).map(([id,d])=>Object.assign({id},d)),
+    get:(c,id)=>(data[c]||{})[id],
+    set:(c,id,d)=>put(c,id,JSON.parse(JSON.stringify(d))),
+    del:(c,id)=>put(c,id,null),
+    subscribe:f=>{subs.add(f);setTimeout(f,0);return()=>subs.delete(f)},
+    pull:()=>new Promise(r=>setTimeout(()=>{emit();r()},60)),flush:()=>Promise.resolve(),isLive:()=>true,hasCache:()=>true,pendingCount:()=>0,
+    clear(){LS.del(KEY)}};
+}
+function demoSeed(){
+  const H=36e5,now=Date.now(),t=new Date();t.setHours(0,0,0,0);const day=t.getTime();
+  const cl=(a,d)=>a.map((x,i)=>({id:"i"+i,text:x,done:i<d}));
+  const card=(title,o)=>Object.assign({title,checklist:[],start:null,dur:null,col:"todo",pos:1,label:null},o);
+  const labels={};DEFAULT_LABELS.forEach(([id,name,color],i)=>labels[id]={name,color,order:i});
+  return{kb_labels:labels,kb_settings:{main:{cleaned:dayKey(now)}},kb_cards:{
+    d1:card("Send the internship report",{label:"urgent",start:now-3*H,dur:60}),
+    d2:card("Gym: legs day",{label:"calm",start:day+31*H,dur:60}),
+    d3:card("Weekend trip packing",{label:"dream",checklist:cl(["Charger","Passport","Sunscreen","Snacks","Camera"],1),pos:1}),
+    d4:card("Read chapter 4",{label:"focus",pos:2}),
+    d5:card("Design review",{label:"hustle",start:now-20*6e4,dur:60,col:"doing"}),
+    d6:card("Call mum",{label:"heart",pos:1,col:"doing"}),
+    d7:card("Pay electricity bill",{label:"urgent",col:"done",pos:1,checklist:cl(["Check meter","Pay online"],2)}),
+    d8:card("Morning run",{label:"calm",col:"done",start:now-5*H,dur:30})}};
+}
+function startDemo(){LS.set("kb.demo.on",true);S.demo=true;startWith(makeLocalStore("kb.demo.data",demoSeed),{id:"demo",email:""})}
+function exitDemo(){LS.del("kb.demo.on");LS.del("kb.demo.data");location.reload()}
+
+/* ---------- data actions ---------- */
+const cardsNow=()=>S.cards;
+function saveCard(c){const d=Object.assign({},c);delete d.id;d.ts=Date.now();S.db.set("kb_cards",c.id,d)}
+function deleteCard(id){S.db.del("kb_cards",id)}
+function cardById(id){return S.cards.find(c=>c.id===id)}
+function labelById(id){return S.labels.find(l=>l.id===id)}
+function colorFor(c){const l=c&&c.label&&labelById(c.label);return matte(l?l.color:DEFAULT_COLOR)}
+function nextPos(col){const list=S.cards.filter(c=>c.col===col);return list.length?Math.max(...list.map(c=>c.pos||0))+1:1}
+function fracPos(siblings,index){
+  const s=siblings.slice().sort((a,b)=>(a.pos||0)-(b.pos||0)),prev=s[index-1],next=s[index];
+  if(!prev&&!next)return 1;if(!prev)return(next.pos||0)-1;if(!next)return(prev.pos||0)+1;return((prev.pos||0)+(next.pos||0))/2;
+}
+/* Moving a dated card shifts its time so the clock puts it in the target column; dragging back to To do restores it. */
+function moveCard(id,to,index){
+  const c=cardById(id);if(!c)return;
+  if(c.start==null){
+    const sib=S.cards.filter(x=>x.col===to&&x.id!==id&&x.start==null);
+    saveCard(Object.assign({},c,{col:to,pos:fracPos(sib,index)}));return;
+  }
+  const now=Date.now(),dm=durMs(c);
+  const keep=c.ostart==null?{ostart:c.start,odur:c.dur??null}:{};
+  let u;
+  if(to==="doing")u=Object.assign({},c,keep,{start:now,col:"doing"});
+  else if(to==="done")u=Object.assign({},c,keep,{start:now-dm,col:"done"});
+  else if(c.ostart!=null)u=Object.assign({},c,{start:c.ostart,dur:c.odur??c.dur,ostart:null,odur:null,col:"todo"});
+  else if(c.start<=now)u=Object.assign({},c,{start:now+36e5,col:"todo"});
+  else u=Object.assign({},c,{col:"todo"});
+  saveCard(u);
+}
+function completeCard(id){
+  const c=cardById(id);if(!c)return;
+  if(c.start!=null){const keep=c.ostart==null?{ostart:c.start,odur:c.dur??null}:{};saveCard(Object.assign({},c,keep,{col:"done",start:Date.now()-durMs(c)}))}
+  else saveCard(Object.assign({},c,{col:"done"}));
+  celebrate(id);
+}
+function snoozeUntil(id,t){
+  const c=cardById(id);if(!c)return;
+  saveCard(c.start!=null?Object.assign({},c,{start:t,remind:t,col:"todo",ostart:null,odur:null}):Object.assign({},c,{remind:t}));
+}
+function snoozeOptions(){
+  const snap=d=>{if(d.getMinutes()>=30)d.setHours(d.getHours()+1);d.setMinutes(0,0,0);return d.getTime()};
+  return[["30 minutes",()=>Date.now()+30*6e4],["1 hour",()=>snap(new Date(Date.now()+36e5))],["3 hours",()=>snap(new Date(Date.now()+3*36e5))],["Tomorrow (same time)",()=>snap(new Date(Date.now()+864e5))]];
+}
+function ensureLabels(){
+  if(S.labels.length||!S.db.isLive())return;
+  DEFAULT_LABELS.forEach(([id,name,color],i)=>S.db.set("kb_labels",id,{name,color,order:i}));
+}
+/* Done clears once a day, like the Android app's midnight cleanup. */
+function nightlyCleanup(){
+  if(!S.db||!S.db.isLive())return;
+  const today=dayKey(Date.now()),st=S.settings||{};
+  if(st.cleaned===today)return;
+  if(st.cleaned){const now=Date.now();S.cards.filter(c=>effCol(c,now)==="done").forEach(c=>deleteCard(c.id))}
+  S.db.set("kb_settings","main",Object.assign({},st,{cleaned:today}));
+}
+
+/* ---------- rendering ---------- */
+const ICON={
+  clock:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  boxOn:'<svg width="14" height="14" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  boxOff:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4"/></svg>',
+  edit:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  close:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+  plus:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+};
+function mascotSVG(mood){
+  const eye="#1A1118";
+  let face;
+  if(mood==="calm")face='<circle cx="14.4" cy="18.5" r="1.6" fill="'+eye+'"/><circle cx="25.6" cy="18.5" r="1.6" fill="'+eye+'"/><rect x="17.9" y="24.2" width="4.2" height="1" rx=".5" fill="'+eye+'"/>';
+  else if(mood==="focused")face='<rect x="12.6" y="17.9" width="4.2" height="1" rx=".5" fill="'+eye+'"/><rect x="23.2" y="17.9" width="4.2" height="1" rx=".5" fill="'+eye+'"/>';
+  else face='<circle cx="14.4" cy="18.5" r="1.8" fill="'+eye+'"/><circle cx="25.6" cy="18.5" r="1.8" fill="'+eye+'"/><path d="M16.9 22.4a3.2 3.2 0 0 0 6.2 0" fill="none" stroke="'+eye+'" stroke-width="1.4" stroke-linecap="round"/>';
+  return '<g class="body"><rect x="2.4" y="4.8" width="35.2" height="30.4" rx="11.3" fill="#F5EFE6"/><g class="blush"><circle cx="10.6" cy="22.3" r="3.5" fill="rgba(233,87,120,.55)"/><circle cx="29.4" cy="22.3" r="3.5" fill="rgba(233,87,120,.55)"/></g>'+face+'</g>';
+}
+function cardHTML(c,now,ghost){
+  const col=effCol(c,now),done=col==="done",act=isActive(c,now),od=isOverdue(c,now);
+  const cl=Array.isArray(c.checklist)?c.checklist:[];
+  let h='<div class="card'+(done?' is-done':'')+(act?' active':'')+(od?' overdue':'')+(S.celebrate===c.id?' celebrate':'')+'" data-card="'+esc(c.id)+'" role="button" tabindex="0" style="--lc:'+colorFor(c)+'"'+
+    ' aria-label="'+esc(c.title+(c.start!=null?", "+fmtWhen(c.start):"")+(od?", overdue":act?", happening now":""))+'">';
+  h+='<span class="dot"></span><div class="body"><div class="t-row"><div class="title">'+esc(c.title)+'</div>';
+  if(!done&&c.start!=null)h+='<div class="when">'+ICON.clock+esc(fmtWhen(c.start))+'</div>';
+  h+='</div>';
+  if(cl.length){
+    h+='<div class="cl">'+cl.slice(0,3).map(i=>'<div class="ci'+(i.done?' done':'')+'">'+(i.done?ICON.boxOn:ICON.boxOff)+'<span>'+esc(i.text)+'</span></div>').join("");
+    if(cl.length>3)h+='<div class="more">+'+(cl.length-3)+' more · '+cl.filter(i=>i.done).length+'/'+cl.length+' done</div>';
+    h+='</div>';
+  }
+  return h+'</div></div>';
+}
+function render(){
+  S.now=Date.now();
+  const cols=columns(cardsNow(),S.now);
+  const lists={};
+  // keep each column's scroll position
+  document.querySelectorAll(".list").forEach(l=>lists[l.dataset.col]=l.scrollTop);
+  $("#board").innerHTML=COLS.map(k=>'<section class="col" data-col="'+k+'" aria-label="'+COL_NAME[k]+'"><div class="col-h"><h2>'+COL_NAME[k]+'</h2><span class="n">'+cols[k].length+'</span></div>'+
+    '<div class="list" data-col="'+k+'">'+(cols[k].length?cols[k].map(c=>cardHTML(c,S.now)).join(""):'<div class="empty">'+(S.loaded?"Nothing here yet":"Loading…")+'</div>')+'</div></section>').join("");
+  document.querySelectorAll(".list").forEach(l=>{if(lists[l.dataset.col])l.scrollTop=lists[l.dataset.col]});
+  $("#labels").innerHTML='<span class="lt">labels</span>'+S.labels.map(l=>'<button class="ldot" type="button" data-label="'+esc(l.id)+'" style="background:'+matte(l.color)+'" aria-label="'+esc(l.name)+' label. Hold and drag onto a card"></button>').join("")+
+    '<span class="grow"></span><button class="iconbtn" id="editLabels" type="button" aria-label="Edit labels" style="color:var(--muted);width:34px;height:34px">'+ICON.edit+'</button>';
+  $("#editLabels").addEventListener("click",openLabelEditor);
+  const mood=cols.todo.some(c=>isOverdue(c,S.now))?"focused":cols.doing.length?"happy":"calm";
+  const m=$("#mascot");if(m.dataset.mood!==mood){m.innerHTML=mascotSVG(mood);m.dataset.mood=mood}
+  scheduleTick();
+  checkReminders();
+}
+let tickT=0;
+function scheduleTick(){clearTimeout(tickT);tickT=setTimeout(()=>{if(!S.drag)render();else scheduleTick()},nextTick(S.cards,Date.now()))}
+function celebrate(id){S.celebrate=id;setTimeout(()=>{if(S.celebrate===id){S.celebrate=null;render()}},900)}
+function toast(msg){clearTimeout(S.toastT);$("#toastRoot").innerHTML='<div class="toast" role="status">'+esc(msg)+'</div>';S.toastT=setTimeout(()=>{$("#toastRoot").innerHTML=""},2600)}
+
+/* ---------- drag and drop: hold on a phone, drag with a mouse ---------- */
+function setupDrag(){
+  let press=null,timer=0;
+  const board=$("#app");
+  const start=(e,kind,el)=>{
+    const r=el.getBoundingClientRect();
+    S.drag={kind,id:kind==="card"?el.dataset.card:el.dataset.label,el,dx:e.clientX-r.left,dy:e.clientY-r.top,w:r.width,x:e.clientX,y:e.clientY,target:null,index:0};
+    const g=el.cloneNode(true);g.classList.add("ghost");g.classList.remove("celebrate");g.style.width=r.width+"px";g.style.left=(e.clientX-S.drag.dx)+"px";g.style.top=(e.clientY-S.drag.dy)+"px";
+    if(kind==="label"){g.style.width=g.style.height="26px"}
+    document.body.appendChild(g);S.drag.ghost=g;
+    el.classList.add(kind==="card"?"lift":"dim");
+    document.body.classList.add("dragging");if(kind==="label")document.body.classList.add("labels-dragging");
+    try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}
+  };
+  const move=(x,y)=>{
+    const d=S.drag;d.x=x;d.y=y;
+    d.ghost.style.left=(x-d.dx)+"px";d.ghost.style.top=(y-d.dy)+"px";
+    document.querySelectorAll(".col.hover,.card.drop-target").forEach(n=>n.classList.remove("hover","drop-target"));
+    document.querySelectorAll(".placeholder").forEach(n=>n.remove());
+    const under=document.elementFromPoint(x,y);
+    if(d.kind==="label"){const c=under&&under.closest(".card");d.target=c?c.dataset.card:null;if(c)c.classList.add("drop-target");return}
+    const col=under&&under.closest(".col");d.target=col?col.dataset.col:null;
+    if(!col)return;
+    col.classList.add("hover");
+    const list=col.querySelector(".list"),cards=[...list.querySelectorAll(".card:not(.lift)")];
+    let i=cards.findIndex(n=>{const r=n.getBoundingClientRect();return y<r.top+r.height/2});if(i<0)i=cards.length;d.index=i;
+    const ph=document.createElement("div");ph.className="placeholder";
+    if(cards[i])list.insertBefore(ph,cards[i]);else list.appendChild(ph);
+    // scroll the column when dragging near its edges
+    const lr=list.getBoundingClientRect();
+    if(y<lr.top+30)list.scrollTop-=8;else if(y>lr.bottom-30)list.scrollTop+=8;
+  };
+  const end=(cancel)=>{
+    const d=S.drag;S.drag=null;
+    document.body.classList.remove("dragging","labels-dragging");
+    if(!d)return;
+    d.ghost.remove();
+    if(!cancel&&d.target){
+      if(d.kind==="label"){const c=cardById(d.target);if(c&&c.label!==d.id){saveCard(Object.assign({},c,{label:d.id}));toast("Label set: "+((labelById(d.id)||{}).name||""))}}
+      else{
+        const c=cardById(d.id),from=c&&effCol(c,Date.now());
+        // index among this column's undated cards, for manual ordering
+        const list=document.querySelector('.list[data-col="'+d.target+'"]');
+        const ids=[...list.querySelectorAll(".card:not(.lift)")].map(n=>n.dataset.card);
+        const undated=ids.slice(0,d.index).filter(id=>{const x=cardById(id);return x&&x.start==null}).length;
+        if(c){moveCard(c.id,d.target,undated);if(d.target==="done"&&from!=="done")celebrate(c.id)}
+      }
+    }
+    render();
+  };
+  board.addEventListener("pointerdown",e=>{
+    if(e.button>0||S.drag)return;
+    const el=e.target.closest(".card,.ldot");if(!el)return;
+    const kind=el.classList.contains("card")?"card":"label";
+    press={e,el,kind,x:e.clientX,y:e.clientY,touch:e.pointerType!=="mouse",started:false};
+    if(press.touch)timer=setTimeout(()=>{if(press){press.started=true;start(press.e,kind,el);move(press.x,press.y)}},340);
+  });
+  addEventListener("pointermove",e=>{
+    if(S.drag){e.preventDefault();move(e.clientX,e.clientY);return}
+    if(!press)return;
+    const dist=Math.hypot(e.clientX-press.x,e.clientY-press.y);
+    if(press.touch){if(dist>9){clearTimeout(timer);press=null}}
+    else if(dist>5){press.started=true;start(press.e,press.kind,press.el);move(e.clientX,e.clientY)}
+  },{passive:false});
+  // while dragging on touch, stop the page from scrolling
+  // (Safari can hand a touch over to scrolling mid-drag; then the drag follows touch events instead.)
+  addEventListener("touchmove",e=>{if(!S.drag)return;e.preventDefault();if(S.drag.touchMode&&e.touches[0])move(e.touches[0].clientX,e.touches[0].clientY)},{passive:false});
+  addEventListener("touchend",()=>{if(S.drag&&S.drag.touchMode)end(false)});
+  addEventListener("touchcancel",()=>{if(S.drag&&S.drag.touchMode)end(true)});
+  addEventListener("pointerup",e=>{
+    clearTimeout(timer);
+    if(S.drag){end(false);press=null;return}
+    if(press&&!press.started&&press.kind==="card"&&e.target.closest(".card")===press.el)openCard(press.el.dataset.card);
+    else if(press&&!press.started&&press.kind==="label")toast("Hold a label and drag it onto a card");
+    press=null;
+  });
+  addEventListener("pointercancel",e=>{clearTimeout(timer);press=null;if(S.drag){if(e.pointerType==="mouse")end(true);else S.drag.touchMode=true}});
+  addEventListener("contextmenu",e=>{if(e.target.closest(".card,.ldot"))e.preventDefault()});
+  $("#board").addEventListener("keydown",e=>{const c=e.target.closest(".card");if(c&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openCard(c.dataset.card)}});
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html,{center=false,onClose}={}){
+  const root=$("#sheetRoot");
+  root.innerHTML='<div class="scrim'+(center?' center':'')+'" id="scrim"><div class="'+(center?'dialog':'sheet')+'" role="dialog" aria-modal="true">'+(center?'':'<div class="grab"></div>')+html+'</div></div>';
+  const close=()=>{root.innerHTML="";document.removeEventListener("keydown",esc_);onClose&&onClose()};
+  const esc_=e=>{if(e.key==="Escape")close()};
+  document.addEventListener("keydown",esc_);
+  $("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim")close()});
+  root.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",close));
+  // swipe a sheet down from its top to close
+  const sh=root.querySelector(".sheet");
+  if(sh){let y0=null,dy=0;sh.addEventListener("touchstart",e=>{y0=(sh.scrollTop<=0||e.target.closest(".grab,.sh-h"))&&!e.target.closest("input,textarea")?e.touches[0].clientY:null;dy=0},{passive:true});
+    sh.addEventListener("touchmove",e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;if(dy>8){e.preventDefault();sh.style.transform="translateY("+(dy-8)+"px)"}else if(dy<-6)y0=null},{passive:false});
+    sh.addEventListener("touchend",()=>{if(y0==null)return;if(dy>120)close();else sh.style.transform="";y0=null})}
+  return{root:root.firstChild,close};
+}
+function openCard(id){
+  const c=cardById(id);if(!c)return;
+  if(isOverdue(c,Date.now()))return openOverdue(c);
+  openEditor(c);
+}
+function openOverdue(c){
+  const opts=snoozeOptions();
+  const s=openSheet('<h3>'+esc(c.title)+'</h3><p class="hint" style="margin:-6px 0 14px">Was due '+esc(fmtWhen(endOf(c)))+'</p><div class="btns"><button class="btn" id="odDone">Complete</button>'+
+    opts.map((o,i)=>'<button class="btn soft" data-snz="'+i+'">Snooze '+esc(o[0])+'</button>').join("")+
+    '</div><div class="dlg-foot"><button class="tbtn muted" data-close>Cancel</button><button class="tbtn" id="odEdit">Edit</button></div>',{center:true});
+  $("#odDone").addEventListener("click",()=>{completeCard(c.id);s.close();toast("Done! Nice work ✨")});
+  s.root.querySelectorAll("[data-snz]").forEach(b=>b.addEventListener("click",()=>{snoozeUntil(c.id,opts[+b.dataset.snz][1]());s.close();toast("Snoozed until "+fmtWhen(cardById(c.id)&&cardById(c.id).start!=null?cardById(c.id).start:opts[+b.dataset.snz][1]()))}));
+  $("#odEdit").addEventListener("click",()=>{s.close();openEditor(cardById(c.id))});
+}
+function openEditor(card){
+  const isNew=!card;
+  const st={title:card?card.title:"",checklist:card&&Array.isArray(card.checklist)?card.checklist.map(i=>Object.assign({},i)):[],start:card?card.start??null:null,dur:card?card.dur??null:null,label:card?card.label??null:null,auto:false};
+  const DURS=[[15,"15 min"],[30,"30 min"],[60,"1 hour"],[120,"2 hours"],[180,"3 hours"]];
+  const s=openSheet('<div class="sh-h"><h3>'+(isNew?"New card":"Edit card")+'</h3>'+(isNew?'':'<button class="iconbtn" id="edDel" type="button" aria-label="Delete card" style="color:var(--rose)">'+ICON.trash+'</button>')+'<button class="iconbtn" data-close type="button" aria-label="Close">'+ICON.close+'</button></div>'+
+    '<label class="lbl" for="edTitle" style="margin-top:0">Title</label><input class="field" id="edTitle" maxlength="200" autocomplete="off" placeholder="e.g. Lunch with Riya tomorrow 13:00" value="'+esc(st.title)+'"><div id="edParsed"></div>'+
+    '<span class="lbl">Label</span><div class="swatches" id="edLabels"></div>'+
+    '<span class="lbl">Checklist</span><div id="edList"></div><div class="row" style="margin-top:4px"><input class="field" id="edNew" placeholder="Add an item…" autocomplete="off" style="padding:11px 14px"><button class="iconbtn" id="edAdd" type="button" aria-label="Add item" style="color:var(--mint)">'+ICON.plus+'</button></div>'+
+    '<label class="lbl" for="edWhen">When</label><div class="when-box"><input class="field" type="datetime-local" id="edWhen"><button class="x" id="edClear" type="button" aria-label="Clear date">'+ICON.close+'</button></div>'+
+    '<div id="edDurBox" style="margin-top:10px"><div class="chips" id="edDur"></div></div>'+
+    '<p class="hint">Cards with a time move to Doing while they\'re on, and glow red if they run past without being done.</p>'+
+    '<button class="btn" id="edSave" type="button" style="margin-top:18px">'+(isNew?"Add card":"Save")+'</button>');
+  const t=$("#edTitle"),w=$("#edWhen");
+  const paintParsed=()=>{$("#edParsed").innerHTML=st.auto&&st.start!=null?'<div class="parsed">'+ICON.clock+'Found a time: '+esc(fmtWhen(st.start))+'</div>':''};
+  const paintWhen=()=>{w.value=st.start!=null?toLocalInput(st.start):"";$("#edClear").hidden=st.start==null;$("#edDurBox").hidden=st.start==null;
+    $("#edDur").innerHTML=DURS.map(([m,l])=>'<button type="button" class="chip'+((st.dur||60)===m?' on':'')+'" data-dur="'+m+'">'+l+'</button>').join("");
+    $("#edDur").querySelectorAll("[data-dur]").forEach(b=>b.addEventListener("click",()=>{st.dur=+b.dataset.dur;paintWhen()}))};
+  const paintLabels=()=>{$("#edLabels").innerHTML='<button type="button" class="sw none'+(st.label==null?' sel':'')+'" data-l="" style="background:'+matte(DEFAULT_COLOR)+'" aria-label="No label"></button>'+
+    S.labels.map(l=>'<button type="button" class="sw'+(st.label===l.id?' sel':'')+'" data-l="'+esc(l.id)+'" style="background:'+matte(l.color)+'" aria-label="'+esc(l.name)+'"></button>').join("");
+    $("#edLabels").querySelectorAll("[data-l]").forEach(b=>b.addEventListener("click",()=>{st.label=b.dataset.l||null;paintLabels()}))};
+  const paintList=()=>{$("#edList").innerHTML=st.checklist.map((i,n)=>'<div class="check-row"><button type="button" class="cbox'+(i.done?' on':'')+'" data-tog="'+n+'" aria-label="'+(i.done?"Mark not done":"Mark done")+'">'+(i.done?ICON.check:'')+'</button><input class="inline'+(i.done?' done':'')+'" data-txt="'+n+'" value="'+esc(i.text)+'" aria-label="Checklist item"><button type="button" class="x" data-rm="'+n+'" aria-label="Remove item">'+ICON.close+'</button></div>').join("");
+    $("#edList").querySelectorAll("[data-tog]").forEach(b=>b.addEventListener("click",()=>{const i=st.checklist[+b.dataset.tog];i.done=!i.done;paintList()}));
+    $("#edList").querySelectorAll("[data-txt]").forEach(b=>b.addEventListener("input",()=>{st.checklist[+b.dataset.txt].text=b.value}));
+    $("#edList").querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{st.checklist.splice(+b.dataset.rm,1);paintList()}))};
+  const addItem=()=>{const v=$("#edNew").value.trim();if(!v)return;st.checklist.push({id:rid(),text:v,done:false});$("#edNew").value="";paintList()};
+  t.addEventListener("input",()=>{
+    st.title=t.value;
+    // pick up a date phrase from the title, unless a date was chosen by hand
+    const p=NDP(t.value);
+    if(p&&(st.auto||st.start==null)){st.auto=true;st.start=p.start}
+    else if(!p&&st.auto){st.auto=false;st.start=null}
+    paintParsed();paintWhen();
+  });
+  w.addEventListener("change",()=>{st.auto=false;st.start=w.value?new Date(w.value).getTime():null;paintParsed();paintWhen()});
+  $("#edClear").addEventListener("click",()=>{st.auto=false;st.start=null;paintParsed();paintWhen()});
+  $("#edAdd").addEventListener("click",addItem);
+  $("#edNew").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addItem()}});
+  $("#edNew").addEventListener("blur",addItem);
+  t.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();save()}});
+  const save=()=>{
+    addItem();
+    const title=st.title.trim();if(!title){t.focus();t.style.borderColor="var(--error)";return}
+    const finalTitle=st.auto?((NDP(title)||{}).cleaned||title):title;
+    const base=card?Object.assign({},card):{id:rid(),col:"todo",pos:nextPos("todo")};
+    const moved=card&&card.start!==st.start;
+    const u=Object.assign(base,{title:finalTitle,checklist:st.checklist.filter(i=>i.text.trim()).map(i=>({id:i.id,text:i.text.trim(),done:!!i.done})),start:st.start,dur:st.start!=null?(st.dur||60):null,label:st.label});
+    if(moved){u.ostart=null;u.odur=null;u.remind=null;if(u.col==="done"&&st.start!=null&&st.start>Date.now())u.col="todo"}
+    saveCard(u);s.close();toast(isNew?"Card added":"Saved");
+  };
+  $("#edSave").addEventListener("click",save);
+  const del=$("#edDel");
+  if(del)del.addEventListener("click",()=>{if(!del.dataset.armed){del.dataset.armed="1";del.style.background="var(--rose-c)";toast("Tap delete again to remove this card");return}deleteCard(card.id);s.close();toast("Card deleted")});
+  paintParsed();paintWhen();paintLabels();paintList();
+  if(isNew)setTimeout(()=>t.focus(),60);
+}
+function openLabelEditor(){
+  let addColor=DEFAULT_COLOR;
+  const s=openSheet('<div class="sh-h"><h3>Manage labels</h3><button class="iconbtn" data-close type="button" aria-label="Close">'+ICON.close+'</button></div><div id="lbList"></div>'+
+    '<span class="lbl">Add new</span><input class="field" id="lbName" placeholder="Name" maxlength="30" autocomplete="off"><div class="swatches" id="lbNewColor" style="margin-top:10px"></div>'+
+    '<button class="btn" id="lbAdd" type="button" style="margin-top:14px" disabled>Add label</button><p class="hint">Hold a label on the board and drag it onto a card to tag it.</p>');
+  const sw=(sel,cb)=>PALETTE.map(h=>'<button type="button" class="sw'+(h===sel?' sel':'')+'" data-c="'+h+'" style="background:'+matte(h)+'" aria-label="Colour '+h+'"></button>').join("");
+  const paint=()=>{
+    $("#lbList").innerHTML=S.labels.map(l=>'<div class="lab-row" data-id="'+esc(l.id)+'"><button type="button" class="sw" data-pick style="background:'+matte(l.color)+'" aria-label="Change colour"></button><input class="field" data-name value="'+esc(l.name)+'" maxlength="30" aria-label="Label name"><button type="button" class="x" data-del aria-label="Delete label" style="color:var(--rose)">'+ICON.trash+'</button></div><div class="swatches" data-pal hidden style="margin:-4px 0 12px 40px"></div>').join("")||'<p class="hint">No labels yet.</p>';
+    $("#lbList").querySelectorAll(".lab-row").forEach(row=>{
+      const l=labelById(row.dataset.id),pal=row.nextElementSibling;
+      row.querySelector("[data-pick]").addEventListener("click",()=>{pal.hidden=!pal.hidden;if(!pal.hidden){pal.innerHTML=sw(l.color);pal.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{S.db.set("kb_labels",l.id,{name:l.name,color:b.dataset.c,order:l.order||0});setTimeout(paint,0)}))}});
+      row.querySelector("[data-name]").addEventListener("change",e=>{const v=e.target.value.trim();if(v)S.db.set("kb_labels",l.id,{name:v,color:l.color,order:l.order||0})});
+      const d=row.querySelector("[data-del]");
+      d.addEventListener("click",()=>{if(!d.dataset.armed){d.dataset.armed="1";d.style.background="var(--rose-c)";return}
+        S.db.del("kb_labels",l.id);S.cards.filter(c=>c.label===l.id).forEach(c=>saveCard(Object.assign({},c,{label:null})));setTimeout(paint,0)});
+    });
+  };
+  const paintNew=()=>{$("#lbNewColor").innerHTML=sw(addColor);$("#lbNewColor").querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{addColor=b.dataset.c;paintNew()}))};
+  $("#lbName").addEventListener("input",e=>{$("#lbAdd").disabled=!e.target.value.trim()});
+  $("#lbAdd").addEventListener("click",()=>{const n=$("#lbName").value.trim();if(!n)return;const order=S.labels.reduce((m,l)=>Math.max(m,l.order||0),-1)+1;S.db.set("kb_labels",rid(),{name:n,color:addColor,order});$("#lbName").value="";$("#lbAdd").disabled=true;setTimeout(paint,0)});
+  paint();paintNew();
+}
+function openSettings(){
+  const s=openSheet('<div class="sh-h"><h3>Settings</h3><button class="iconbtn" data-close type="button" aria-label="Close">'+ICON.close+'</button></div>'+
+    (S.demo?'<div class="set-row"><span class="k">Demo</span><span class="v">Sample data in this browser only</span></div>':'<div class="set-row"><span class="k">Signed in as</span><span class="v">'+esc(S.user&&S.user.email||"")+'</span></div>'+
+    '<div class="set-row"><span class="k">Sync</span><span class="v">'+(navigator.onLine?(S.db&&S.db.pendingCount()?S.db.pendingCount()+" change(s) waiting":"Up to date"):"Offline")+'</span></div>')+
+    ('Notification' in window&&!NATIVE?'<div class="set-row"><span><span class="k">Heads-up alerts</span><br><span class="hint" style="margin:0">Notify me when a card is due, while Kanban is open</span></span><button type="button" class="switch'+(S.notify?' on':'')+'" id="stNotify" aria-pressed="'+S.notify+'" aria-label="Heads-up alerts"></button></div>':'')+
+    '<div class="set-row"><span class="k">Done column</span><button class="tbtn" id="stClear" type="button">Clear now</button></div>'+
+    '<div class="set-row"><span class="k">Account</span><button class="tbtn rose" id="stOut" type="button">'+(S.demo?"Leave demo":"Sign out")+'</button></div>'+
+    '<p class="hint" style="margin-top:14px">Done clears itself overnight. '+(S.demo?'':'This account is the same one you use for My Budget; the two apps keep their data separate. ')+'Version '+esc(APP_VERSION)+'.</p>');
+  const n=$("#stNotify");
+  if(n)n.addEventListener("click",async()=>{
+    if(!S.notify&&Notification.permission!=="granted"){const p=await Notification.requestPermission().catch(()=>"denied");if(p!=="granted"){toast("Notifications are blocked in your browser settings");return}}
+    S.notify=!S.notify;LS.set("kb.notify",S.notify);n.classList.toggle("on",S.notify);n.setAttribute("aria-pressed",S.notify);
+  });
+  $("#stClear").addEventListener("click",()=>{const now=Date.now(),d=S.cards.filter(c=>effCol(c,now)==="done");d.forEach(c=>deleteCard(c.id));s.close();toast(d.length?"Cleared "+d.length+" done card"+(d.length===1?"":"s"):"Done is already empty")});
+  const out=$("#stOut");
+  out.addEventListener("click",async()=>{if(S.demo)return exitDemo();if(!out.dataset.armed){out.dataset.armed="1";out.textContent="Tap again to sign out";return}try{S.db&&S.db.clear()}catch(e){}await S.sb.auth.signOut({scope:"local"}).catch(()=>{});location.reload()});
+}
+
+/* ---------- heads-up when a card is due (while the app is open) ---------- */
+function checkReminders(){
+  if(!S.loaded)return;
+  const now=Date.now();
+  S.cards.forEach(c=>{
+    if(c.col==="done")return;
+    const at=c.remind!=null?c.remind:c.start;if(at==null)return;
+    const key=c.id+"@"+at;
+    if(at>now||now-at>15*6e4||S.announced.has(key))return;
+    S.announced.add(key);LS.set("kb.announced",[...S.announced].slice(-200));
+    toast("⏰ "+c.title+" · "+fmtTime(c.start!=null?c.start:at));
+    if(S.notify&&"Notification" in window&&Notification.permission==="granted"&&document.visibilityState!=="visible"){try{new Notification(c.title,{body:"Starting now · "+fmtTime(at),tag:key})}catch(e){}}
+  });
+}
+
+/* ---------- sign in ---------- */
+function showLogin(msg){
+  document.body.classList.add("signed-out");
+  const el=$("#authView");el.hidden=false;
+  el.innerHTML='<div class="auth-card"><div class="brand"><svg class="mascot" viewBox="0 0 40 40" aria-hidden="true">'+mascotSVG("happy")+'</svg>Kanban</div>'+
+    '<h1>Sign in</h1><p class="hint" style="margin:0 0 14px">Use your My Budget account. Your board syncs between your iPhone and Mac.</p>'+
+    '<form id="authForm"><label class="lbl" for="auE" style="margin-top:0">Email</label><input class="field" id="auE" type="email" autocomplete="email" inputmode="email" required>'+
+    '<label class="lbl" for="auP">Password</label><input class="field" id="auP" type="password" autocomplete="current-password" required>'+
+    '<div class="err" id="auErr" role="alert">'+esc(msg||"")+'</div><button class="btn" id="auGo" type="submit" style="margin-top:6px">Sign in</button></form>'+
+    '<button class="btn soft" id="auDemo" type="button" style="margin-top:10px">Try the demo</button><p class="hint" style="text-align:center">The demo uses sample data that stays in your browser.</p></div>';
+  $("#auDemo").addEventListener("click",()=>{$("#authView").hidden=true;startDemo()});
+  $("#authForm").addEventListener("submit",async e=>{
+    e.preventDefault();const b=$("#auGo"),err=$("#auErr");b.disabled=true;err.textContent="";
+    try{const r=await S.sb.auth.signInWithPassword({email:$("#auE").value.trim(),password:$("#auP").value});if(r.error)throw r.error}
+    catch(x){b.disabled=false;const m=String(x.message||x);err.textContent=/invalid login/i.test(m)?"That email and password don't match.":isNetErr(x)?"Can't reach the server. Check your connection.":m}
+  });
+}
+function showMessage(title,body,retry){
+  document.body.classList.add("signed-out");
+  const el=$("#authView");el.hidden=false;
+  el.innerHTML='<div class="auth-card"><div class="brand"><svg class="mascot" viewBox="0 0 40 40" aria-hidden="true">'+mascotSVG("calm")+'</svg>Kanban</div><h1>'+esc(title)+'</h1><p class="hint">'+esc(body)+'</p>'+(retry?'<button class="btn" id="ldRetry" style="margin-top:14px">Try again</button>':'')+'</div>';
+  if(retry){$("#ldRetry").addEventListener("click",()=>location.reload());addEventListener("online",()=>location.reload(),{once:true})}
+}
+
+/* ---------- updates ---------- */
+function verNewer(a,b){a=String(a).split(".").map(Number);b=String(b).split(".").map(Number);for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x>y}return false}
+async function nativeFetchUpdate(v){
+  try{const st=JSON.parse(localStorage.getItem("kb.native.app")||"null");if(st&&st.v===v)return true}catch(e){}
+  const r=await fetch(REMOTE+"index.html?v="+encodeURIComponent(v),{cache:"no-store"});if(!r.ok)return false;
+  const html=await r.text();if(!html.includes('APP_VERSION="'+v+'"'))return false;
+  try{localStorage.setItem("kb.native.app",JSON.stringify({v,html}));localStorage.removeItem("kb.native.boot");return true}catch(e){return false}
+}
+async function checkUpdate(){
+  try{const r=await fetch((NATIVE?REMOTE:"")+"version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const j=await r.json();
+    if(NATIVE&&!(j&&j.v&&verNewer(j.v,APP_VERSION)&&await nativeFetchUpdate(j.v)))return;
+    if(j&&j.v&&j.v!==APP_VERSION&&!$("#updBar")){const b=document.createElement("button");b.id="updBar";b.className="upd";b.textContent="Update ready · tap to reload";b.addEventListener("click",()=>location.reload());document.body.appendChild(b)}}catch(e){}
+}
+// In the Mac app, web links open in the browser.
+document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[href^='http']"),op=window.__TAURI__&&window.__TAURI__.opener;if(!a||!op)return;e.preventDefault();op.openUrl(a.href).catch(()=>{})});
+// Keep the phone's password autofill off the app's own boxes (sign-in keeps it).
+new MutationObserver(ms=>{const seen=new Set();ms.forEach(m=>{if(m.addedNodes.length&&!seen.has(m.target)){seen.add(m.target);m.target.querySelectorAll&&m.target.querySelectorAll('input:not([type=password]):not([type=email]):not([autocomplete])').forEach(i=>{if(!i.closest("#authView"))i.setAttribute("autocomplete","off")})}})}).observe(document.documentElement,{childList:true,subtree:true});
+
+/* ---------- start ---------- */
+function start(session){if(!S.db)startWith(makeStore(S.sb,session.user.id),session.user)}
+function startWith(db,user){
+  if(S.db)return;
+  document.body.classList.remove("signed-out");$("#authView").hidden=true;$("#authView").innerHTML="";
+  S.user=user;S.db=db;
+  db.subscribe(()=>{
+    S.cards=db.all("kb_cards");
+    S.labels=db.all("kb_labels").sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
+    S.settings=db.get("kb_settings","main")||null;
+    S.loaded=db.isLive()||db.hasCache();
+    if(!S.drag&&!document.querySelector("#sheetRoot .sheet input:focus"))render();
+  });
+  const spin=on=>$("#mascot").classList.toggle("spin",on);
+  const refresh=()=>{spin(true);db.flush().catch(()=>{}).finally(()=>db.pull().then(()=>{syncNote();ensureLabels();nightlyCleanup()}).catch(e=>{if(!db.hasCache()&&!isNetErr(e))notice("Couldn't load your board: "+(e.message||e));else syncNote()}).finally(()=>spin(false)))};
+  refresh();
+  $("#brand").addEventListener("click",()=>{refresh();toast(navigator.onLine?"Syncing…":"You're offline")});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){refresh();checkUpdate();render()}});
+  addEventListener("online",refresh);addEventListener("offline",syncNote);
+  setInterval(()=>{nightlyCleanup();checkUpdate()},30*60*1000);
+}
+async function boot(){
+  try{localStorage.removeItem("kb.native.boot")}catch(e){}
+  $("#mascot").innerHTML=mascotSVG("happy");
+  render();setupDrag();
+  $("#fab").addEventListener("click",()=>openEditor(null));
+  $("#openSettings").addEventListener("click",openSettings);
+  if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if(LS.get("kb.demo.on")===true){startDemo();checkUpdate();return}
+  const C=window.MB_CONFIG;
+  if(!C||!window.supabase){showMessage("Couldn't finish loading","Part of the app didn't download, usually because the signal is weak. Your board is safe.",true);return}
+  if(!C.url||!C.key){showMessage("Almost ready","Add your Supabase URL and key to config.js, then reload.");return}
+  S.sb=window.supabase.createClient(C.url,C.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  let session=null;try{session=(await S.sb.auth.getSession()).data.session}catch(e){}
+  if(session)start(session);else showLogin();
+  S.sb.auth.onAuthStateChange((ev,sess)=>{if(sess&&!S.db&&!S.demo&&(ev==="SIGNED_IN"||ev==="INITIAL_SESSION"))start(sess);if(ev==="SIGNED_OUT"&&S.db)location.reload()});
+  checkUpdate();
+}
+boot();
+</script>
+</body>
+</html>
