@@ -42,9 +42,9 @@ flowchart LR
 - **Sync layer.** Writes go to a local cache and an outbox in `localStorage` first, then flush to Supabase; failed writes wait for the connection to come back.
 - **Updates.** `version.json` is compared with the running version; open copies show "Update ready". The native shells fetch the new `index.html` from the website and keep it for the next launch, falling back to their built-in copy if an update ever fails to start.
 
-## Android
+## Background
 
-The board started as a native Android app (Kotlin, Jetpack Compose, Room, WorkManager) with Google Calendar sync and a home-screen widget. Its source is in [`android/`](android/), with its own build instructions. The web version is a rebuild of its rules and design, with cloud sync in place of Calendar sync.
+The board started as a native Android app with Google Calendar sync. This version rebuilds its card rules and design for iPhone and Mac, with cloud sync in place of Calendar sync.
 
 ## Privacy and security
 
@@ -62,8 +62,7 @@ The board started as a native Android app (Kotlin, Jetpack Compose, Room, WorkMa
 | Hosting | GitHub Pages, service worker for offline use |
 | iPhone app | Capacitor 8 (Swift Package Manager), installed with AltStore |
 | Mac app | Tauri 2 (Rust), universal binary for Apple Silicon and Intel |
-| Android app | Kotlin, Jetpack Compose, Room, WorkManager |
-| Builds | GitHub Actions: `.ipa` and `.dmg` on macOS runners, APK on Linux |
+| Builds | GitHub Actions: `.ipa` and `.dmg` on macOS runners |
 
 ## Project layout
 
@@ -77,8 +76,7 @@ vendor/supabase.js      supabase-js (UMD build)
 fonts/                  Fredoka (SIL Open Font License)
 native/                 iPhone app (Capacitor) and the shared loader
 desktop/                Mac app (Tauri)
-android/                the original Android app (Kotlin)
-.github/workflows/      builds for the iPhone, Mac and Android apps
+.github/workflows/      builds for the iPhone and Mac apps
 docs/screenshots/       images used in this README (demo data)
 ```
 
@@ -95,7 +93,7 @@ To release a change, bump the version in `version.json`, `APP_VERSION` in `index
 
 ## License
 
-GPL v3, inherited from the original Android app. See [LICENSE](LICENSE). Fredoka is under the SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt)).
+GPL v3. See [LICENSE](LICENSE). Fredoka is under the SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt)).
 
 ## Author
 
