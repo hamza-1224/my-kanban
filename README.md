@@ -24,25 +24,23 @@ A kawaii kanban board (To do, Doing, Done) that runs on iPhone, Mac and the web 
 
 ## How it works
 
-```mermaid
-flowchart TB
-  W["Website"]
-  I["iPhone app"]
-  M["Mac app"]
-  DB["Supabase database"]
-  W -- "sync" --> DB
-  I -- "sync" --> DB
-  M -- "sync" --> DB
-```
+### The pieces
 
-| Part | What it is |
-| --- | --- |
-| Website | GitHub Pages, with a service worker so it works offline |
-| iPhone app | A Capacitor shell around the same page |
-| Mac app | A Tauri shell around the same page |
-| Supabase database | Postgres with row-level security and Realtime |
+<p><img src="docs/diagrams/arch.png" alt="Architecture: on the device, the board screen saves changes to a local copy and an outbox; the outbox uploads to Supabase through sign-in and row-level security into the docs table; Realtime sends changes back to your other devices"></p>
 
-The iPhone and Mac apps also download newer versions of the app from the website.
+Every change is saved on the device first, so the board responds instantly and works offline. The outbox uploads it to Supabase when there's a connection. Supabase only accepts rows that belong to the signed-in user, then Realtime tells your other devices to update.
+
+### What happens when you move a card
+
+<p><img src="docs/diagrams/seq.png" alt="Sequence: you drag a card on the iPhone; it saves locally and queues the change; online, it uploads to Supabase, row-level security checks it, and Realtime updates the Mac; offline, it waits in the outbox"></p>
+
+### How new versions reach every device
+
+<p><img src="docs/diagrams/updates.png" alt="Updates: the main branch publishes to GitHub Pages; the website loads from there with an offline copy; the iPhone and Mac apps check version.json and download the newer index.html, falling back to their built-in copy if it fails to start"></p>
+
+The diagrams are drawn from the Mermaid sources in [`docs/diagrams/`](docs/diagrams/).
+
+
 
 - **One codebase.** The app is a single `index.html` (HTML, CSS and vanilla JavaScript, no framework or build step). The iPhone and Mac apps are thin native shells that bundle a copy of it.
 - **Data model.** Cards, labels and settings are JSON documents in one Postgres table, `docs (user_id, coll, id, data jsonb)`, under the `kb_cards`, `kb_labels` and `kb_settings` collections. The same table and account serve my [My Budget](https://github.com/hamza-1224/my-budget) app; each app reads only its own collections.

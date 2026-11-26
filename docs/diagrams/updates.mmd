@@ -1,0 +1,6 @@
+flowchart LR
+  GH["GitHub repository<br/>main branch"] -->|"publishes"| PAGES["GitHub Pages<br/>index.html · version.json"]
+  PAGES -->|"app files"| WEB["Website in Safari<br/>service worker keeps an offline copy"]
+  PAGES -->|"newer index.html"| SHELL["iPhone and Mac apps<br/>Capacitor and Tauri shells"]
+  SHELL -->|"checks version.json on open"| PAGES
+  SHELL -->|"if a new version fails to start in 4 s"| BUILT["Built-in copy<br/>shipped inside the app"]

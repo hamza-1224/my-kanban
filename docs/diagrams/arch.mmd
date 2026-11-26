@@ -1,0 +1,23 @@
+flowchart LR
+  subgraph DEV["Your iPhone or Mac"]
+    direction TB
+    UI["Board screen<br/>To do · Doing · Done"]
+    RULES["Card rules<br/>the clock decides each card's column"]
+    CACHE["Local copy of your board<br/>saved on the device"]
+    OUT["Outbox<br/>changes waiting to upload"]
+    UI -->|"you add, edit or move a card"| CACHE
+    CACHE -->|"queued"| OUT
+    CACHE -->|"redraw"| RULES
+    RULES --> UI
+  end
+  subgraph SB["Supabase"]
+    direction TB
+    AUTH["Sign-in<br/>only your account, sign-ups off"]
+    RLS["Row-level security<br/>you can only reach your own rows"]
+    DB[("docs table<br/>kb_cards · kb_labels · kb_settings")]
+    RT["Realtime<br/>announces every change"]
+    AUTH --> RLS --> DB --> RT
+  end
+  OUT -->|"upload when online"| AUTH
+  RT -->|"your other devices update instantly"| CACHE
+  DB -->|"full refresh when the app opens"| CACHE

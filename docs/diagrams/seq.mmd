@@ -1,0 +1,15 @@
+sequenceDiagram
+  actor You
+  participant P as iPhone
+  participant S as Supabase
+  participant M as Mac
+  You->>P: Drag a card to Done
+  Note right of P: Saves it on the phone,<br/>redraws right away,<br/>queues it in the outbox
+  alt Online
+    P->>S: Upload the card, signed in as you
+    Note over S: Row-level security<br/>checks the row is yours
+    S-->>M: Realtime: this card changed
+    Note left of M: Updates its local copy<br/>and redraws
+  else Offline
+    Note right of P: Waits in the outbox, then<br/>uploads when the<br/>connection returns
+  end
